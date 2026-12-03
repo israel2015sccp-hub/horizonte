@@ -17,27 +17,75 @@
   const billRow = (it, month) => {
     const late = !it.paid && it.date && it.date < H.today();
     const when = it.date ? ' · ' + (it.paid ? H.shortDate(it.date) : H.relative(it.date)) : '';
-    return '<button class="row bill' + (it.paid ? ' is-paid' : '') + (late ? ' is-late' : '') + '" data-a="bill" data-key="' + esc(it.key) + '" data-month="' + month + '" aria-pressed="' + it.paid + '">' +
+    const amt = it.amount === null ? (it.partial ? m(it.paidAmount) + '<small>pago</small>' : '<em>a informar</em>')
+      : it.partial ? m(it.left) + '<small>falta · pago ' + m(it.paidAmount) + '</small>' : m(it.amount);
+    return '<button class="row bill' + (it.paid ? ' is-paid' : '') + (it.partial ? ' is-partial' : '') + (late ? ' is-late' : '') + '" data-a="bill" data-key="' + esc(it.key) + '" data-month="' + month + '" aria-pressed="' + (it.paid ? 'true' : it.partial ? 'mixed' : 'false') + '">' +
       '<span class="check">' + (it.paid ? icon('check') : '') + '</span><span class="row-main"><b>' + esc(it.title) + '</b><small>' + esc(it.sub) + when + '</small></span>' +
-      '<span class="row-amt">' + (it.amount === null ? '<em>a informar</em>' : m(it.amount)) + '</span></button>';
+      '<span class="row-amt">' + amt + '</span></button>';
   };
+  const findItem = (key, month) => H.monthChecklist(F(), month).find(i => i.key === key);
+  /* registra um pagamento; em cartão com "limite usado" informado, o valor pago volta para o limite livre */
+  const addPayment = (id, month, amount, date, partial) => act(partial ? 'Pagamento parcial: ' + m(amount) : 'Pago: ' + m(amount), f => {
+    const b = f.budgets.find(b => b.id === id), e = { id: H.id(), budgetId: id, date, amount, description: partial ? 'Pagamento parcial' : 'Pagamento', period: 'm:' + month, method: 'cash' };
+    if (partial) e.partial = true;
+    if (b.type === 'card' && b.usedNow !== null && b.usedNow !== undefined) { e.limitFreed = Math.min(amount, b.usedNow); b.usedNow -= e.limitFreed; }
+    f.expenses.push(e);
+  });
   A.bill = ({ key, month }) => {
-    const it = H.monthChecklist(F(), month).find(i => i.key === key);
+    const it = findItem(key, month);
     if (!it) return;
     if (it.kind === 'installment') {
       const id = it.purchase.id, i = it.index, was = it.paid;
       return act(was ? 'Parcela reaberta' : 'Parcela marcada como paga', f => { const p = f.purchases.find(p => p.id === id); p.paid = was ? p.paid.filter(x => x !== i) : [...p.paid, i].sort((a, b) => a - b); });
     }
-    const id = it.budget.id, period = 'm:' + month;
-    if (it.paidAmount > 0) return UI.confirm('Desfazer pagamento?', it.title + ' volta a ficar em aberto em ' + monthName(month) + ' e ' + m(it.paidAmount) + ' retorna ao saldo.', 'Desfazer pagamento',
-      () => act('Pagamento desfeito', f => { f.expenses = f.expenses.filter(e => !(e.budgetId === id && e.period === period)); }));
-    if (it.kind === 'card' && (it.amount === null || it.paid)) return A.cardBill({ id, month });
-    if (it.amount === null) return A.editBudget({ id });
-    /* valor já conhecido: um toque paga (dá para desfazer no aviso) */
-    if (it.kind === 'fixed' || it.bill.informed) return act('Pago: ' + it.title + ' · ' + m(it.amount), f => { f.expenses.push({ id: H.id(), budgetId: id, date: H.today(), amount: it.amount, description: 'Pagamento', period, method: 'cash' }); });
-    UI.form({ title: 'Pagar ' + it.title, intro: 'Registra a saída e desconta do saldo em conta.', submit: 'Confirmar pagamento',
-      fields: [{ name: 'amount', label: 'Valor pago', type: 'money', value: it.amount, required: true }, { name: 'date', label: 'Data do pagamento', type: 'date', value: H.today(), required: true }],
-      onSubmit: v => { if (!v.amount) return 'Informe o valor pago.'; act('Pagamento registrado', f => { f.expenses.push({ id: H.id(), budgetId: id, date: v.date, amount: v.amount, description: 'Pagamento', period, method: 'cash' }); }); } });
+    UI.sheet({ title: it.title + ' · ' + H.monthShort(month), render: () => paySheet(key, month) });
+  };
+  /* folha de pagamento: pagar tudo, pagar uma parte (antecipar para liberar limite) e ver o que já foi pago */
+  const paySheet = (key, month) => {
+    const it = findItem(key, month);
+    if (!it) return '<p class="muted">Conta não encontrada.</p>';
+    const d = ' data-key="' + esc(key) + '" data-month="' + month + '"', card = it.kind === 'card';
+    let html = '<div class="hero-grid pay-sum"><div><small>' + (card ? 'Fatura' : 'Valor') + '</small><b>' + (it.amount === null ? '—' : m(it.amount)) + '</b><span>' + esc(it.sub) + '</span></div>' +
+      '<div><small>' + (it.paid ? 'Situação' : 'Falta pagar') + '</small><b class="' + (it.paid ? 'pos' : '') + '">' + (it.paid ? 'Quitada' : it.left === null ? '—' : m(it.left)) + '</b><span>' + (it.paidAmount ? 'pago ' + m(it.paidAmount) : 'nada pago ainda') + '</span></div></div>';
+    if (!it.paid) html += '<div class="form-actions pay-actions">' +
+      '<button class="btn primary" type="button" data-a="payFull"' + d + '>' + (it.left ? 'Paguei ' + (it.partial ? 'o resto' : 'tudo') + ' · ' + m(it.left) : 'Paguei ' + (card ? 'a fatura toda' : 'a conta')) + '</button>' +
+      '<button class="btn" type="button" data-a="payPart"' + d + '>Paguei só uma parte</button></div>' +
+      (card ? '<p class="muted small">Pagou só um pedaço para liberar limite? Use "Paguei só uma parte". A fatura segue em aberto mostrando quanto falta.</p>' : '');
+    if (it.payments.length) html += '<h3>Pagamentos de ' + monthName(month) + '</h3><div class="list">' + it.payments.map(e =>
+      '<div class="row"><span class="row-main"><b>' + (e.partial ? 'Pagamento parcial' : 'Pagamento') + '</b><small>' + H.dateLabel(e.date) + (e.limitFreed ? ' · liberou ' + m(e.limitFreed) + ' de limite' : '') + '</small></span><span class="row-amt">' + m(e.amount) + '</span>' +
+      '<button class="icon-btn" type="button" data-a="payDel" data-eid="' + esc(e.id) + '" aria-label="Apagar pagamento de ' + m(e.amount) + '">' + icon('x') + '</button></div>').join('') + '</div>';
+    html += '<div class="btn-row">' + (card ? '<button class="btn small ghost" type="button" data-a="cardBill" data-id="' + esc(it.budget.id) + '" data-month="' + month + '">' + (it.bill.informed ? 'Corrigir valor da fatura' : 'Informar valor da fatura') + '</button>'
+      : '<button class="btn small ghost" type="button" data-a="editBudget" data-id="' + esc(it.budget.id) + '">Editar conta</button>') + '</div>';
+    return html;
+  };
+  A.payFull = ({ key, month }) => {
+    const it = findItem(key, month);
+    if (!it || it.paid) return;
+    if (it.left) return addPayment(it.budget.id, month, it.left, H.today(), false);
+    UI.form({ title: 'Pagar ' + it.title, intro: 'Quanto você pagou? Registra a saída e desconta do saldo em conta.', submit: 'Confirmar pagamento',
+      fields: [{ name: 'amount', label: 'Valor pago', type: 'money', value: null, required: true }, { name: 'date', label: 'Data do pagamento', type: 'date', value: H.today(), required: true }],
+      onSubmit: v => { if (!v.amount) return 'Informe o valor pago.'; addPayment(it.budget.id, month, v.amount, v.date, false); } });
+  };
+  A.payPart = ({ key, month }) => {
+    const it = findItem(key, month);
+    if (!it || it.paid) return;
+    UI.form({ title: 'Pagar uma parte · ' + it.title, submit: 'Registrar pagamento',
+      intro: it.left ? 'Falta ' + m(it.left) + ' desta fatura. O que você pagar agora sai do saldo e o resto continua em aberto.' : 'O que você pagar agora sai do saldo e o resto continua em aberto.',
+      fields: [{ name: 'amount', label: 'Valor pago agora', type: 'money', value: null, required: true }, { name: 'date', label: 'Data do pagamento', type: 'date', value: H.today(), required: true }],
+      onSubmit: v => {
+        if (!v.amount) return 'Informe o valor pago.';
+        addPayment(it.budget.id, month, v.amount, v.date, !(it.left && v.amount >= it.left));
+        setTimeout(() => A.bill({ key, month }), 0);
+      } });
+  };
+  A.payDel = ({ eid }) => {
+    const e = F().expenses.find(e => e.id === eid);
+    if (!e) return;
+    act('Pagamento de ' + m(e.amount) + ' apagado', f => {
+      const x = f.expenses.find(x => x.id === eid), b = f.budgets.find(b => b.id === x.budgetId);
+      if (x.limitFreed && b && b.usedNow !== null && b.usedNow !== undefined) b.usedNow += x.limitFreed;
+      f.expenses = f.expenses.filter(y => y.id !== eid);
+    });
   };
 
   const composition = plan => {
@@ -50,7 +98,7 @@
   V.inicio = () => {
     const f = F(), month = H.currentMonth(), today = H.today();
     const plan = H.monthPlan(f, month), income = H.monthIncome(f, month);
-    const list = H.monthChecklist(f, month), open = list.filter(i => !i.paid), openSum = sum(open, i => i.amount || 0);
+    const list = H.monthChecklist(f, month), open = list.filter(i => !i.paid), openSum = sum(open, i => (i.partial ? i.left : i.amount) || 0);
     const debt = H.debtSummary(f), free = H.debtFreeMonth(f);
     const late = open.filter(i => i.date && i.date < today).length;
     let html = head('Início', cap(H.WEEKDAYS[H.parseDate(today).getDay()]) + ', ' + H.dateLabel(today), App.homeButtons ? App.homeButtons() : '');
@@ -84,7 +132,7 @@
       '<div class="hero-grid"><div><small>Entradas</small><b>' + m(income) + '</b><span>' + (income ? 'lançadas no mês' : 'nenhuma lançada') + '</span></div><div><small>Comprometido</small><b>' + m(plan.total) + '</b><span>' + paid.length + ' de ' + list.length + ' pagas</span></div></div></section>';
     if (plan.unknown) html += '<div class="note warn">' + icon('alert') + '<p>' + plan.unknown + (plan.unknown === 1 ? ' valor ainda não foi informado' : ' valores ainda não foram informados') + '. A sobra pode ser menor.</p></div>';
     if (!income) html += '<div class="note">' + icon('swap') + '<p>Sem entradas lançadas em ' + monthName(month) + '. ' + '<button class="inline" data-a="addReceipt" data-date="' + month + '-05">Lançar salário previsto</button></p></div>';
-    html += '<section class="card"><div class="card-h"><h2>Contas de ' + monthName(month) + '</h2><span class="muted">' + m(sum(list.filter(i => !i.paid), i => i.amount || 0)) + ' em aberto</span></div>' +
+    html += '<section class="card"><div class="card-h"><h2>Contas de ' + monthName(month) + '</h2><span class="muted">' + m(sum(list.filter(i => !i.paid), i => (i.partial ? i.left : i.amount) || 0)) + ' em aberto</span></div>' +
       (list.length ? '<div class="list">' + list.map(i => billRow(i, month)).join('') + '</div>' : App.empty('Nenhuma conta neste mês.')) + '</section>';
     const proj = H.projection(f, H.currentMonth(), 14), max = Math.max(1, ...proj.map(p => p.total));
     const sm = (title, sub) => '<span class="row-main"><b>' + title + '</b><small>' + sub + '</small></span>';

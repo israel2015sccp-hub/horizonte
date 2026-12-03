@@ -202,16 +202,26 @@
   H.monthIncome = (f, month) => sum(f.receipts.filter(r => r.date.slice(0, 7) === month), r => r.amount);
   H.monthSettings = (f, month) => f.monthlyPlans.find(p => p.month === month) || { month, expenseCap: null, savingsGoal: null };
 
+  /* pagamentos de uma conta/fatura no mês. Pagamento parcial (antecipação para liberar limite) leva partial: true;
+     a conta só fica quitada quando a soma cobre o valor ou há um pagamento "da fatura toda" (como era antes). */
+  H.payments = (f, b, period) => f.expenses.filter(e => e.budgetId === b.id && e.period === period).sort((a, c) => a.date.localeCompare(c.date));
+  H.payState = (f, b, period, amount) => {
+    const ps = H.payments(f, b, period), paidAmount = sum(ps, e => e.amount);
+    const paid = paidAmount > 0 && (ps.some(e => !e.partial) || (amount !== null && paidAmount >= amount));
+    const left = amount === null ? null : Math.max(0, amount - paidAmount);
+    return { paid, paidAmount, partial: !paid && paidAmount > 0, left, payments: ps };
+  };
   /* lista de tudo o que vence no mês, com situação (pago / aberto) */
   H.monthChecklist = (f, month) => {
     const items = [], cards = H.activeCards(f), period = 'm:' + month;
     for (const b of f.budgets.filter(b => b.active && b.type === 'fixed')) {
-      const amount = H.limit(b, period), paidAmount = H.spent(f, b, period);
-      items.push({ kind: 'fixed', key: 'b:' + b.id, budget: b, title: b.name, sub: 'Conta fixa', amount, date: b.dueDay ? H.dayInMonth(month, b.dueDay) : null, paid: paidAmount > 0, paidAmount });
+      const amount = H.limit(b, period), st = H.payState(f, b, period, amount);
+      items.push({ kind: 'fixed', key: 'b:' + b.id, budget: b, title: b.name, sub: 'Conta fixa', amount, date: b.dueDay ? H.dayInMonth(month, b.dueDay) : null, ...st });
     }
     for (const b of cards) {
-      const bill = H.cardBill(f, b, month), paidAmount = H.spent(f, b, period);
-      items.push({ kind: 'card', key: 'b:' + b.id, budget: b, title: H.cardName(b), sub: bill.informed ? 'Fatura informada' : (bill.amount ? 'Fatura estimada' : 'Fatura a informar'), amount: (bill.informed || bill.amount) ? bill.amount : null, date: b.dueDay ? H.dayInMonth(month, b.dueDay) : null, paid: paidAmount > 0 || (bill.informed && bill.amount === 0), paidAmount, bill });
+      const bill = H.cardBill(f, b, month), amount = (bill.informed || bill.amount) ? bill.amount : null, st = H.payState(f, b, period, amount);
+      if (bill.informed && bill.amount === 0) st.paid = true;
+      items.push({ kind: 'card', key: 'b:' + b.id, budget: b, title: H.cardName(b), sub: bill.informed ? 'Fatura informada' : (bill.amount ? 'Fatura estimada' : 'Fatura a informar'), amount, date: b.dueDay ? H.dayInMonth(month, b.dueDay) : null, ...st, bill });
     }
     for (const e of H.allEntries(f.purchases).filter(e => e.date.slice(0, 7) === month)) {
       if (cards.some(b => H.cardMatches(e.p, b))) continue;

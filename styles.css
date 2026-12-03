@@ -366,3 +366,14 @@ body.locked #app, body.locked #layer { display: none; }
   .btn-row .btn { flex: 0 1 auto; }
   .btn-row.sticky { bottom: 0; }
 }
+
+/* pagamento parcial de fatura: anel meio preenchido até quitar */
+.is-partial .check { box-shadow: inset 0 0 0 1.5px var(--tint); background: conic-gradient(var(--tint) 0 50%, transparent 0); }
+.is-partial.is-late .check { box-shadow: inset 0 0 0 1.5px var(--red); }
+.is-partial .row-amt small { color: var(--tint); }
+.pay-sum { margin: 0 0 14px; }
+.pay-sum b { font-size: 22px; letter-spacing: -.02em; display: block; }
+.pay-sum span { font-size: 13px; color: var(--muted); }
+.pay-actions { flex-direction: column; align-items: stretch; }
+.pay-actions .btn { width: 100%; justify-content: center; }
+p.small { font-size: 13px; margin-top: 8px; }

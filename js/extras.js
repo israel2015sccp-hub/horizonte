@@ -24,7 +24,7 @@
     const out = [];
     const soon = list.filter(i => !i.paid && i.date && i.date >= today && i.date <= limit);
     if (soon.length) out.push('<a class="note" href="#/mes">' + icon('clock') + '<p><b>' + (soon.length === 1 ? esc(soon[0].title) + ' vence ' + H.relative(soon[0].date) : soon.length + ' contas vencem nos próximos 3 dias') + '.</b> ' +
-      m(H.sum(soon, i => i.amount || 0)) + ' no total.</p></a>');
+      m(H.sum(soon, i => (i.partial ? i.left : i.amount) || 0)) + ' no total.</p></a>');
     for (const a of H.cardAlerts(f, month)) out.push('<a class="note warn" href="#/cartoes">' + icon('alert') + '<p><b>Fatura ' + esc(a.name) + ' veio ' + a.pct + '% acima do normal.</b> ' + m(a.amount) + ' agora, contra ' + m(a.avg) + ' de média.</p></a>');
     const last = get('backupAt'), age = last && H.validDate(last) ? -H.diffDays(last) : null;
     if (hasData(f) && (age === null || age > 30)) out.push('<button class="note" data-a="exportBackup">' + icon('download') + '<p><b>' + (age === null ? 'Você ainda não salvou um backup neste aparelho.' : 'Faz ' + age + ' dias que você não salva um backup.') + '</b> Toque aqui para salvar uma cópia agora.</p></button>');
