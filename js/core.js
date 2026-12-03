@@ -188,13 +188,14 @@
 
   /* ---------- planejamento do mês ----------
      total = contas fixas + faturas dos cartões + parcelas fora dos cartões.
-     A fatura informada substitui as parcelas daquele cartão. Caixinhas não entram no total comprometido. */
+     A fatura informada substitui as parcelas daquele cartão. Caixinhas não entram no total comprometido.
+     O que já foi pago conta quando passa do previsto (fatura a informar ou antecipação maior que a fatura). */
   H.monthPlan = (f, month) => {
     const es = H.allEntries(f.purchases).filter(e => e.date.slice(0, 7) === month);
     const fixed = f.budgets.filter(b => b.active && b.type === 'fixed'), cards = H.activeCards(f);
     let home = 0, cardTotal = 0, unknown = 0;
-    for (const b of fixed) { const v = H.limit(b, 'm:' + month); if (v === null) unknown++; else home += v; }
-    for (const b of cards) { const bill = H.cardBill(f, b, month); if (!bill.informed && !bill.amount) unknown++; cardTotal += bill.amount; }
+    for (const b of fixed) { const v = H.limit(b, 'm:' + month), paid = H.spent(f, b, 'm:' + month); if (v === null && !paid) unknown++; home += Math.max(v || 0, paid); }
+    for (const b of cards) { const bill = H.cardBill(f, b, month), paid = H.spent(f, b, 'm:' + month); if (!bill.informed && !bill.amount && !paid) unknown++; cardTotal += Math.max(bill.amount, paid); }
     const otherEntries = es.filter(e => !cards.some(b => H.cardMatches(e.p, b)));
     const other = sum(otherEntries, e => e.amount);
     return { total: home + cardTotal + other, home, cards: cardTotal, other, unknown, installments: sum(es, e => e.amount) };
