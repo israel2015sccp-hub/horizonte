@@ -105,7 +105,7 @@
     const saved = H.savedSummary(f), bills = list.filter(i => i.kind === 'card'), billsOpen = bills.filter(i => !i.paid);
     html += '<section class="hero"><small>Guardado</small>' +
       (saved.count ? '<a class="big-link" href="#/guardado"><strong class="big">' + m(saved.total) + '</strong></a>' : '<a class="btn primary" href="#/guardado">Informar o que tenho guardado</a>') +
-      '<div class="hero-grid"><div><small>Faturas de ' + monthName(month) + '</small><b>' + m(plan.cards) + '</b><span>' + (billsOpen.length ? billsOpen.length + (billsOpen.length === 1 ? ' em aberto' : ' em aberto') : 'tudo pago') + '</span></div>' +
+      '<div class="hero-grid"><div><small>Faturas de ' + monthName(month) + '</small><b>' + m(plan.cardsOpen) + '</b><span>' + (billsOpen.length ? billsOpen.length + (billsOpen.length === 1 ? ' em aberto' : ' em aberto') : 'tudo pago') + '</span></div>' +
       '<div><small>Empréstimos e parcelas</small><b>' + m(debt.remaining) + '</b><span>' + (debt.monthly ? m(debt.monthly) + ' neste mês' : 'falta quitar') + '</span></div></div></section>';
     /* avisos: só o mais importante aparece; o resto fica um toque abaixo */
     const notes = (late ? ['<a class="note warn" href="#/mes">' + icon('alert') + '<p><b>' + late + (late === 1 ? ' conta vencida' : ' contas vencidas') + ' sem baixa.</b> Se já pagou, marque como paga.</p></a>'] : []).concat(App.homeNotes ? App.homeNotes(f, list) : []);
@@ -114,7 +114,7 @@
       (open.length ? '<div class="list">' + open.slice(0, 4).map(i => billRow(i, month)).join('') + '</div>' + (open.length > 4 ? '<a class="more" href="#/mes">mais ' + (open.length - 4) + ' em aberto · ' + m(openSum) + ' no total</a>' : '') : App.empty('Nada em aberto em ' + monthName(month) + '.')) + '</section>';
     const link = (href, ic, title, sub, amt) => '<a class="row link" href="' + href + '"><span class="row-ic">' + icon(ic) + '</span><span class="row-main"><b>' + title + '</b><small>' + sub + '</small></span><span class="row-amt">' + amt + '</span></a>';
     html += '<h2 class="sec">Resumo</h2><div class="list card">' +
-      link('#/mes', 'calendar', cap(monthName(month)), 'Entra ' + m(income) + ' · sai ' + m(plan.total), '<span class="' + tone(income - plan.total) + '">' + m(income - plan.total) + '</span><small>sobra prevista</small>') +
+      link('#/mes', 'calendar', cap(monthName(month)), 'Entra ' + m(income) + ' · falta pagar ' + m(plan.open), '<span class="' + tone(income - plan.total) + '">' + m(income - plan.total) + '</span><small>sobra prevista</small>') +
       link('#/dividas', 'wallet', 'Dívidas', debt.pct + '% pago · ' + debt.pending + ' parcelas restantes', (free ? cap(H.monthShort(free)) : 'Quitadas') + '<small>' + (free ? 'fim das dívidas' : 'nada a pagar') + '</small>') + '</div>';
     return html;
   };
@@ -129,7 +129,7 @@
     const list = H.monthChecklist(f, month), paid = list.filter(i => i.paid), left = income - plan.total;
     let html = head('Mês') + monthNav();
     html += '<section class="hero"><small>Sobra prevista' + (plan.unknown ? ' (parcial)' : '') + '</small><strong class="big ' + tone(left) + '">' + m(left) + '</strong>' +
-      '<div class="hero-grid"><div><small>Entradas</small><b>' + m(income) + '</b><span>' + (income ? 'lançadas no mês' : 'nenhuma lançada') + '</span></div><div><small>Comprometido</small><b>' + m(plan.total) + '</b><span>' + paid.length + ' de ' + list.length + ' pagas</span></div></div></section>';
+      '<div class="hero-grid"><div><small>Entradas</small><b>' + m(income) + '</b><span>' + (income ? 'lançadas no mês' : 'nenhuma lançada') + '</span></div><div><small>Falta pagar</small><b>' + m(plan.open) + '</b><span>' + (plan.paid ? 'de ' + m(plan.total) + ' · pago ' + m(plan.paid) : paid.length + ' de ' + list.length + ' pagas') + '</span></div></div></section>';
     if (plan.unknown) html += '<div class="note warn">' + icon('alert') + '<p>' + plan.unknown + (plan.unknown === 1 ? ' valor ainda não foi informado' : ' valores ainda não foram informados') + '. A sobra pode ser menor.</p></div>';
     if (!income) html += '<div class="note">' + icon('swap') + '<p>Sem entradas lançadas em ' + monthName(month) + '. ' + '<button class="inline" data-a="addReceipt" data-date="' + month + '-05">Lançar salário previsto</button></p></div>';
     html += '<section class="card"><div class="card-h"><h2>Contas de ' + monthName(month) + '</h2><span class="muted">' + m(sum(list.filter(i => !i.paid), i => (i.partial ? i.left : i.amount) || 0)) + ' em aberto</span></div>' +
@@ -143,7 +143,7 @@
         '<div><small>Meta de guardar</small><b>' + (set.savingsGoal === null ? '—' : m(set.savingsGoal)) + '</b>' + (set.savingsGoal === null ? '' : '<span class="' + tone(left - set.savingsGoal) + '">' + (left >= set.savingsGoal ? 'cabe na sobra' : 'faltam ' + m(set.savingsGoal - left)) + '</span>') + '</div></div>' +
         '<button class="btn small" data-a="editPlan">' + icon('edit') + 'Editar teto e meta</button>') +
       App.fold('mes-proj', sm('Próximos meses', 'O que já está comprometido até ' + H.monthShort(proj[proj.length - 1].month)), '<div class="list">' +
-        proj.map(p => '<button class="row proj' + (p.month === month ? ' on' : '') + '" data-a="monthSet" data-month="' + p.month + '"><span class="proj-m">' + H.monthShort(p.month) + '</span><span class="row-main">' + bar(p.total / max * 100, 'thin') + '</span><span class="row-amt">' + m(p.total) + (p.income ? '<small class="' + tone(p.left) + '">sobra ' + m(p.left) + '</small>' : '') + '</span></button>').join('') + '</div>') + '</section>';
+        proj.map(p => '<button class="row proj' + (p.month === month ? ' on' : '') + '" data-a="monthSet" data-month="' + p.month + '"><span class="proj-m">' + H.monthShort(p.month) + '</span><span class="row-main">' + bar(p.open / max * 100, 'thin') + '</span><span class="row-amt">' + m(p.open) + (p.paid ? '<small>de ' + m(p.total) + '</small>' : '') + (p.income ? '<small class="' + tone(p.left) + '">sobra ' + m(p.left) + '</small>' : '') + '</span></button>').join('') + '</div>') + '</section>';
     return html;
   };
   A.editPlan = () => {

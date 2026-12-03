@@ -193,12 +193,14 @@
   H.monthPlan = (f, month) => {
     const es = H.allEntries(f.purchases).filter(e => e.date.slice(0, 7) === month);
     const fixed = f.budgets.filter(b => b.active && b.type === 'fixed'), cards = H.activeCards(f);
-    let home = 0, cardTotal = 0, unknown = 0;
-    for (const b of fixed) { const v = H.limit(b, 'm:' + month), paid = H.spent(f, b, 'm:' + month); if (v === null && !paid) unknown++; home += Math.max(v || 0, paid); }
-    for (const b of cards) { const bill = H.cardBill(f, b, month), paid = H.spent(f, b, 'm:' + month); if (!bill.informed && !bill.amount && !paid) unknown++; cardTotal += Math.max(bill.amount, paid); }
+    let home = 0, cardTotal = 0, unknown = 0, paidHome = 0, paidCards = 0;
+    for (const b of fixed) { const v = H.limit(b, 'm:' + month), paid = H.spent(f, b, 'm:' + month); if (v === null && !paid) unknown++; home += Math.max(v || 0, paid); paidHome += paid; }
+    for (const b of cards) { const bill = H.cardBill(f, b, month), paid = H.spent(f, b, 'm:' + month); if (!bill.informed && !bill.amount && !paid) unknown++; cardTotal += Math.max(bill.amount, paid); paidCards += paid; }
     const otherEntries = es.filter(e => !cards.some(b => H.cardMatches(e.p, b)));
-    const other = sum(otherEntries, e => e.amount);
-    return { total: home + cardTotal + other, home, cards: cardTotal, other, unknown, installments: sum(es, e => e.amount) };
+    const other = sum(otherEntries, e => e.amount), paidOther = sum(otherEntries.filter(e => e.paid), e => e.amount);
+    const total = home + cardTotal + other, paid = paidHome + paidCards + paidOther;
+    /* open = o que ainda falta pagar no mês (comprometido menos o que já foi pago) */
+    return { total, home, cards: cardTotal, other, unknown, installments: sum(es, e => e.amount), paid, open: Math.max(0, total - paid), cardsOpen: Math.max(0, cardTotal - paidCards) };
   };
   H.monthIncome = (f, month) => sum(f.receipts.filter(r => r.date.slice(0, 7) === month), r => r.amount);
   H.monthSettings = (f, month) => f.monthlyPlans.find(p => p.month === month) || { month, expenseCap: null, savingsGoal: null };
@@ -260,7 +262,7 @@
   /* próximos n meses: entradas previstas, comprometido e sobra */
   H.projection = (f, from, n) => Array.from({ length: n }, (_, i) => {
     const month = H.addMonths(from, i), plan = H.monthPlan(f, month), income = H.monthIncome(f, month);
-    return { month, income, total: plan.total, home: plan.home, cards: plan.cards, other: plan.other, left: income - plan.total, unknown: plan.unknown };
+    return { month, income, total: plan.total, paid: plan.paid, open: plan.open, home: plan.home, cards: plan.cards, other: plan.other, left: income - plan.total, unknown: plan.unknown };
   });
 
   /* ---------- objetivos ---------- */
