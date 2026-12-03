@@ -114,7 +114,7 @@
       (open.length ? '<div class="list">' + open.slice(0, 4).map(i => billRow(i, month)).join('') + '</div>' + (open.length > 4 ? '<a class="more" href="#/mes">mais ' + (open.length - 4) + ' em aberto · ' + m(openSum) + ' no total</a>' : '') : App.empty('Nada em aberto em ' + monthName(month) + '.')) + '</section>';
     const link = (href, ic, title, sub, amt) => '<a class="row link" href="' + href + '"><span class="row-ic">' + icon(ic) + '</span><span class="row-main"><b>' + title + '</b><small>' + sub + '</small></span><span class="row-amt">' + amt + '</span></a>';
     html += '<h2 class="sec">Resumo</h2><div class="list card">' +
-      link('#/mes', 'calendar', cap(monthName(month)), 'Entra ' + m(income) + ' · falta pagar ' + m(plan.open), '<span class="' + tone(income - plan.total) + '">' + m(income - plan.total) + '</span><small>sobra prevista</small>') +
+      link('#/mes', 'calendar', cap(monthName(month)), 'Entra ' + m(income) + ' · falta pagar ' + m(plan.open), '<span class="' + tone(income - plan.open) + '">' + m(income - plan.open) + '</span><small>sobra prevista</small>') +
       link('#/dividas', 'wallet', 'Dívidas', debt.pct + '% pago · ' + debt.pending + ' parcelas restantes', (free ? cap(H.monthShort(free)) : 'Quitadas') + '<small>' + (free ? 'fim das dívidas' : 'nada a pagar') + '</small>') + '</div>';
     return html;
   };
@@ -126,7 +126,7 @@
     (App.month !== H.currentMonth() ? '<button class="pill center" data-a="monthSet" data-month="' + H.currentMonth() + '">Voltar para ' + monthName(H.currentMonth()) + '</button>' : '');
   V.mes = () => {
     const f = F(), month = App.month, plan = H.monthPlan(f, month), income = H.monthIncome(f, month), set = H.monthSettings(f, month);
-    const list = H.monthChecklist(f, month), paid = list.filter(i => i.paid), left = income - plan.total;
+    const list = H.monthChecklist(f, month), paid = list.filter(i => i.paid), left = income - plan.open;
     let html = head('Mês') + monthNav();
     html += '<section class="hero"><small>Sobra prevista' + (plan.unknown ? ' (parcial)' : '') + '</small><strong class="big ' + tone(left) + '">' + m(left) + '</strong>' +
       '<div class="hero-grid"><div><small>Entradas</small><b>' + m(income) + '</b><span>' + (income ? 'lançadas no mês' : 'nenhuma lançada') + '</span></div><div><small>Falta pagar</small><b>' + m(plan.open) + '</b><span>' + (plan.paid ? 'de ' + m(plan.total) + ' · pago ' + m(plan.paid) : paid.length + ' de ' + list.length + ' pagas') + '</span></div></div></section>';

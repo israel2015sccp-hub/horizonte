@@ -262,7 +262,7 @@
   /* próximos n meses: entradas previstas, comprometido e sobra */
   H.projection = (f, from, n) => Array.from({ length: n }, (_, i) => {
     const month = H.addMonths(from, i), plan = H.monthPlan(f, month), income = H.monthIncome(f, month);
-    return { month, income, total: plan.total, paid: plan.paid, open: plan.open, home: plan.home, cards: plan.cards, other: plan.other, left: income - plan.total, unknown: plan.unknown };
+    return { month, income, total: plan.total, paid: plan.paid, open: plan.open, home: plan.home, cards: plan.cards, other: plan.other, left: income - plan.open, unknown: plan.unknown };
   });
 
   /* ---------- objetivos ---------- */
